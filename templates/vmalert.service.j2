@@ -1,0 +1,35 @@
+{{ ansible_managed | comment }}
+
+[Unit]
+Description=vmalert (VictoriaMetrics alerting)
+After=network.target victoriametrics.service
+Wants=victoriametrics.service
+
+[Service]
+Type=simple
+LimitNOFILE={{ vmalert_max_open_files }}
+User={{ vmalert_system_user }}
+Group={{ vmalert_system_group }}
+ExecStart={{ vmalert_binary }} \
+  -httpListenAddr={{ vmalert_listen_addr }} \
+  -datasource.url={{ vmalert_datasource_url }} \
+  -remoteWrite.url={{ vmalert_remote_write_url }} \
+  -remoteRead.url={{ vmalert_remote_read_url }} \
+  -notifier.url={{ vmalert_notifier_url }} \
+  -evaluationInterval={{ vmalert_evaluation_interval }} \
+  -rule={{ vmalert_rules_dir }}/*.yml \
+{% for k, v in vmalert_external_labels.items() %}
+  -external.label={{ k }}={{ v }} \
+{% endfor %}
+  -external.url=http://{{ vmalert_listen_addr }}
+
+SyslogIdentifier=vmalert
+Restart=always
+
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

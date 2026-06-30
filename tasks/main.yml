@@ -1,0 +1,61 @@
+---
+- name: Assert usage of systemd as an init system
+  ansible.builtin.assert:
+    that: ansible_service_mgr == 'systemd'
+    msg: "This role only works with systemd"
+
+- name: Check vmalert binary is present
+  ansible.builtin.stat:
+    path: "{{ vmalert_binary }}"
+  register: vmalert_bin
+
+- name: Fail if vmalert binary is missing
+  ansible.builtin.fail:
+    msg: "{{ vmalert_binary }} not found — run the victoriametrics-single role first (it ships vmutils)."
+  when: not vmalert_bin.stat.exists
+
+- name: Ensure vmalert rules directory exists
+  ansible.builtin.file:
+    path: "{{ vmalert_rules_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: 0755
+
+- name: Deploy node-exporter alert rules
+  ansible.builtin.copy:
+    src: rules/node-exporter.yml
+    dest: "{{ vmalert_rules_dir }}/node-exporter.yml"
+    owner: root
+    group: root
+    mode: 0644
+  register: vmalert_rules
+  notify: Restart vmalert service
+
+- name: Validate alert rules (vmalert dry-run)
+  ansible.builtin.command: "{{ vmalert_binary }} -rule={{ vmalert_rules_dir }}/*.yml -dryRun"
+  changed_when: false
+
+- name: Copy vmalert systemd unit file
+  ansible.builtin.template:
+    src: vmalert.service.j2
+    dest: /etc/systemd/system/vmalert.service
+    owner: root
+    group: root
+    mode: 0644
+  register: vmalert_unit
+  notify: Restart vmalert service
+
+- name: Daemon-reload vmalert service
+  become: true
+  ansible.builtin.systemd:
+    daemon_reload: true
+    name: vmalert
+  when: vmalert_unit is changed  # noqa: no-handler
+
+- name: Ensure vmalert service is enabled and started
+  become: true
+  ansible.builtin.systemd:
+    name: vmalert
+    enabled: true
+    state: started

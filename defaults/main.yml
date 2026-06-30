@@ -1,0 +1,21 @@
+---
+# vmalert — alerting engine of the VictoriaMetrics ecosystem.
+# Binary (vmalert-prod) is shipped by the victoriametrics-single role (vmutils tarball).
+
+vmalert_binary: "/usr/local/bin/vmalert-prod"
+vmalert_system_user: "victoriametrics"
+vmalert_system_group: "victoriametrics"
+
+vmalert_listen_addr: "127.0.0.1:8880"
+vmalert_datasource_url: "http://127.0.0.1:8428"
+vmalert_remote_write_url: "http://127.0.0.1:8428"
+vmalert_remote_read_url: "http://127.0.0.1:8428"
+vmalert_notifier_url: "http://127.0.0.1:9093"
+vmalert_evaluation_interval: "30s"
+vmalert_rules_dir: "/etc/vmalert/rules"
+
+# Labels added to every generated alert/series (override per-env in group_vars).
+vmalert_external_labels:
+  env: "stage"
+
+vmalert_max_open_files: 1048576

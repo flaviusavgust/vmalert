@@ -1,0 +1,6 @@
+---
+- name: Restart vmalert service
+  become: true
+  ansible.builtin.systemd:
+    name: vmalert
+    state: restarted
