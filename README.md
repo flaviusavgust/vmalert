@@ -25,28 +25,19 @@ See [defaults/main.yml](./defaults/main.yml).
 
 ## Rules
 
-Every `files/rules/*.yml` file is deployed to `{{ vmalert_rules_dir }}` (vmalert is started with
-`-rule=<dir>/*.yml`), so adding a new rule file to the role is enough — no task changes needed.
-Rules are validated with `vmalert -dryRun` before the service is (re)started.
+The role ships **no rules** — they are project-specific and live in the project repo.
+Put them in `<playbook_dir>/files/rules/*.yml` (override with `vmalert_rules_src_dir`).
 
-The `env` label is injected via `-external.label`, not hardcoded in rules.
+Every `*.yml` found there is deployed to `vmalert_rules_dir`; files in that directory that the
+project no longer provides are removed. vmalert runs with `-rule=<dir>/*.yml`, and rules are
+validated with `-dryRun` before the service is (re)started.
 
-| File | Alerts |
-|---|---|
-| `node-exporter.yml` | Host core: `NodeExporterDown`, `HostHighCpuLoad`, `HostHighMemoryUsage`, `HostHighLoadAverage`, `HostOutOfDiskSpace`, `HostFilesystemReadOnly`, `HostOomKillDetected` |
-| `postgres-exporter.yml` | PostgreSQL: `PostgresExporterDown`, `PostgresDown`, `PostgresReplicaDisconnected`, `PostgresReplicaPromoted`, `PostgresReplicationLagBytes`, `PostgresTooManyConnections`, `PostgresDeadlocks`, `PostgresLongRunningTransaction` |
-| `certificates.yml` | Certificate/licence expiry (via `date-metric-exporter`): `CertificateExpired`, `CertificateExpiringCritical`, `CertificateExpiringSoon`, `DidLicenseExpiringSoon`, `DateMetricTargetDown` |
+The `env` label is injected via `-external.label`, so don't hardcode it in rules.
 
-### postgres-exporter: required target labels
-
-Replication alerts rely on a `pg_role` label set in the Prometheus scrape config, because a
-standalone server legitimately has no replica and would otherwise alert forever:
-
-| `pg_role` | Meaning | Replication alerts |
-|---|---|---|
-| `primary` | master that **must** have a streaming replica | `PostgresReplicaDisconnected` |
-| `replica` | standby | `PostgresReplicaPromoted` |
-| `standalone` | single server, no replica by design | none |
-
-Rules that don't depend on replication (`pg_up`, connections, deadlocks, long transactions)
-apply to all targets regardless of `pg_role`.
+```
+ansible/
+├── playbook.yaml
+└── files/rules/
+    ├── node-exporter.yml
+    └── postgres-exporter.yml
+```

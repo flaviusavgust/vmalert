@@ -12,7 +12,14 @@ vmalert_remote_write_url: "http://127.0.0.1:8428"
 vmalert_remote_read_url: "http://127.0.0.1:8428"
 vmalert_notifier_url: "http://127.0.0.1:9093"
 vmalert_evaluation_interval: "30s"
+
+# Where rules are deployed on the host.
 vmalert_rules_dir: "/etc/vmalert/rules"
+
+# Where rules come from. Rules are project-specific, so they live in the project
+# repo, not in this role. All *.yml found here are deployed; anything else in
+# vmalert_rules_dir is removed.
+vmalert_rules_src_dir: "{{ playbook_dir }}/files/rules"
 
 # Labels added to every generated alert/series (override per-env in group_vars).
 vmalert_external_labels:

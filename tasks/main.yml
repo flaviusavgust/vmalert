@@ -22,6 +22,15 @@
     group: root
     mode: 0755
 
+- name: Find rule files provided by the project
+  ansible.builtin.set_fact:
+    vmalert_rule_files: "{{ query('fileglob', vmalert_rules_src_dir ~ '/*.yml') | sort }}"
+
+- name: Fail if the project ships no rule files
+  ansible.builtin.fail:
+    msg: "No *.yml found in {{ vmalert_rules_src_dir }} — vmalert would start with no rules."
+  when: vmalert_rule_files | length == 0
+
 - name: Deploy alert rule files
   ansible.builtin.copy:
     src: "{{ item }}"
@@ -29,8 +38,24 @@
     owner: root
     group: root
     mode: 0644
-  with_fileglob: "rules/*.yml"
+  loop: "{{ vmalert_rule_files }}"
   register: vmalert_rules
+  notify: Restart vmalert service
+
+- name: List rule files currently on the host
+  ansible.builtin.find:
+    paths: "{{ vmalert_rules_dir }}"
+    patterns: "*.yml"
+  register: vmalert_rules_on_host
+
+- name: Remove rule files no longer provided by the project
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ vmalert_rules_on_host.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename) not in (vmalert_rule_files | map('basename') | list)
   notify: Restart vmalert service
 
 - name: Validate alert rules (vmalert dry-run)
