@@ -1,0 +1,52 @@
+groups:
+  - name: certificates
+    # Алерты по метрикам date-metric-exporter (job "date-metric-exporter").
+    # Экспортер отдаёт срок действия сертификата подписи и лицензии DID.
+    # Там, где экспортера нет (stage), метрик нет — выражения возвращают пусто,
+    # алерты просто не срабатывают. Отдельно отключать не нужно.
+    rules:
+
+      - alert: CertificateExpired
+        expr: certificate_expiry_timestamp_seconds - time() < 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Сертификат ПРОСРОЧЕН: {{ $labels.target }}'
+          description: 'Сертификат подписи ({{ $labels.signer }}) на {{ $labels.target }} уже просрочен.'
+
+      - alert: CertificateExpiringCritical
+        expr: (certificate_expiry_timestamp_seconds - time()) / 86400 < 7
+        for: 30m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Сертификат {{ $labels.target }} истекает через {{ $value | printf "%.1f" }} дней'
+          description: 'Осталось менее 7 дней ({{ $labels.signer }}). Продлевать нужно немедленно.'
+
+      - alert: CertificateExpiringSoon
+        expr: (certificate_expiry_timestamp_seconds - time()) / 86400 < 30
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Сертификат {{ $labels.target }} истекает через {{ $value | printf "%.0f" }} дней'
+          description: 'Осталось менее 30 дней ({{ $labels.signer }}) — пора планировать продление.'
+
+      - alert: DidLicenseExpiringSoon
+        expr: days_until_did_expiration < 30
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Лицензия DID на {{ $labels.target }} истекает через {{ $value | printf "%.0f" }} дней'
+          description: 'days_until_did_expiration < 30 на {{ $labels.target }}.'
+
+      - alert: DateMetricTargetDown
+        expr: date_metric_target_up == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'date-metric-exporter не может опросить {{ $labels.target }}'
+          description: 'Ручка {{ $labels.endpoint }} на {{ $labels.target }} не отвечает или не парсится более 15 минут — срок сертификата не отслеживается.'

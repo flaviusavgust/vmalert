@@ -25,6 +25,28 @@ See [defaults/main.yml](./defaults/main.yml).
 
 ## Rules
 
-Ships `files/rules/node-exporter.yml` — a minimal core of host alerts (NodeExporterDown,
-HighCpu, HighMemory, OutOfDiskSpace, FilesystemReadOnly, HighLoadAverage, OomKillDetected).
+Every `files/rules/*.yml` file is deployed to `{{ vmalert_rules_dir }}` (vmalert is started with
+`-rule=<dir>/*.yml`), so adding a new rule file to the role is enough — no task changes needed.
+Rules are validated with `vmalert -dryRun` before the service is (re)started.
+
 The `env` label is injected via `-external.label`, not hardcoded in rules.
+
+| File | Alerts |
+|---|---|
+| `node-exporter.yml` | Host core: `NodeExporterDown`, `HostHighCpuLoad`, `HostHighMemoryUsage`, `HostHighLoadAverage`, `HostOutOfDiskSpace`, `HostFilesystemReadOnly`, `HostOomKillDetected` |
+| `postgres-exporter.yml` | PostgreSQL: `PostgresExporterDown`, `PostgresDown`, `PostgresReplicaDisconnected`, `PostgresReplicaPromoted`, `PostgresReplicationLagBytes`, `PostgresTooManyConnections`, `PostgresDeadlocks`, `PostgresLongRunningTransaction` |
+| `certificates.yml` | Certificate/licence expiry (via `date-metric-exporter`): `CertificateExpired`, `CertificateExpiringCritical`, `CertificateExpiringSoon`, `DidLicenseExpiringSoon`, `DateMetricTargetDown` |
+
+### postgres-exporter: required target labels
+
+Replication alerts rely on a `pg_role` label set in the Prometheus scrape config, because a
+standalone server legitimately has no replica and would otherwise alert forever:
+
+| `pg_role` | Meaning | Replication alerts |
+|---|---|---|
+| `primary` | master that **must** have a streaming replica | `PostgresReplicaDisconnected` |
+| `replica` | standby | `PostgresReplicaPromoted` |
+| `standalone` | single server, no replica by design | none |
+
+Rules that don't depend on replication (`pg_up`, connections, deadlocks, long transactions)
+apply to all targets regardless of `pg_role`.

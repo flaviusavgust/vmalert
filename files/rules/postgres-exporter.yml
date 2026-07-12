@@ -1,0 +1,85 @@
+groups:
+  - name: postgres-exporter
+    # Алерты по postgres_exporter (job "postgres-exporter" в Prometheus).
+    # Лейбл env добавляется vmalert через -external.label, в правилах не дублируется.
+    #
+    # Таргеты размечаются лейблом pg_role в scrape-конфиге:
+    #   primary    — мастер, у которого ДОЛЖНА быть streaming-реплика
+    #   replica    — standby
+    #   standalone — одиночный сервер без реплики (ozdb) — алерты про репликацию к нему не применяются
+    rules:
+
+      - alert: PostgresExporterDown
+        expr: up{job="postgres-exporter"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'postgres_exporter на {{ $labels.instance }} не отвечает'
+          description: 'Метрики PostgreSQL с {{ $labels.instance }} не собираются более 3 минут (up=0).'
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'PostgreSQL на {{ $labels.instance }} недоступен'
+          description: 'pg_up=0 более 2 минут — экспортер не может подключиться к БД на {{ $labels.instance }}.'
+
+      # КЛЮЧЕВОЙ алерт: Patroni намеренно не используется, промоут реплики ручной.
+      # Обрыв streaming-репликации иначе замечается только в момент, когда реплика нужна.
+      - alert: PostgresReplicaDisconnected
+        expr: (pg_replication_is_replica{pg_role="primary"} == 0) unless on(instance) (count by(instance) (pg_stat_replication_pg_wal_lsn_diff) > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'У мастера {{ $labels.instance }} нет подключённой реплики'
+          description: 'На мастере {{ $labels.instance }} более 5 минут пусто в pg_stat_replication — streaming-репликация оборвана. Patroni нет, failover ручной: реплика для переключения сейчас недоступна.'
+
+      # Реплика вышла из recovery = кто-то/что-то её промоутнуло. Риск split-brain.
+      - alert: PostgresReplicaPromoted
+        expr: pg_replication_is_replica{pg_role="replica"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Реплика {{ $labels.instance }} вышла из recovery (промоутнулась)'
+          description: 'На {{ $labels.instance }} pg_replication_is_replica=0 — сервер, который должен быть standby, стал мастером. Проверить на split-brain.'
+
+      - alert: PostgresReplicationLagBytes
+        expr: pg_stat_replication_pg_wal_lsn_diff > 268435456
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Лаг репликации с {{ $labels.instance }} > 256 MB'
+          description: 'Реплика {{ $labels.client_addr }} отстаёт от мастера {{ $labels.instance }} на {{ $value | humanize1024 }}B уже 10 минут (state={{ $labels.state }}).'
+
+      - alert: PostgresTooManyConnections
+        expr: sum by(instance) (pg_stat_activity_count) / max by(instance) (pg_settings_max_connections) * 100 > 80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Мало свободных коннектов к PostgreSQL на {{ $labels.instance }}'
+          description: 'Использовано > 80% max_connections на {{ $labels.instance }} уже 10 минут (сейчас {{ $value | printf "%.0f" }}%).'
+
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks[10m]) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Deadlock-и в PostgreSQL на {{ $labels.instance }}'
+          description: 'За 10 минут в БД {{ $labels.datname }} на {{ $labels.instance }} зафиксировано {{ $value | printf "%.0f" }} deadlock-ов.'
+
+      - alert: PostgresLongRunningTransaction
+        expr: max by(instance) (pg_stat_activity_max_tx_duration) > 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Долгая транзакция на {{ $labels.instance }}'
+          description: 'Транзакция выполняется более часа на {{ $labels.instance }} ({{ $value | printf "%.0f" }}s) — раздувает WAL и держит блокировки.'

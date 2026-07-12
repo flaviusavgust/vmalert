@@ -22,13 +22,14 @@
     group: root
     mode: 0755
 
-- name: Deploy node-exporter alert rules
+- name: Deploy alert rule files
   ansible.builtin.copy:
-    src: rules/node-exporter.yml
-    dest: "{{ vmalert_rules_dir }}/node-exporter.yml"
+    src: "{{ item }}"
+    dest: "{{ vmalert_rules_dir }}/{{ item | basename }}"
     owner: root
     group: root
     mode: 0644
+  with_fileglob: "rules/*.yml"
   register: vmalert_rules
   notify: Restart vmalert service
 
